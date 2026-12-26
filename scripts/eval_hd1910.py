@@ -94,14 +94,15 @@ def _reset_sim(
     joint_noise_std: float = 0.0,
     rng: np.random.Generator | None = None,
 ) -> None:
-    """Reset MuJoCo, BAM actuator smooth state, delay buffer, and policy history."""
+    """Reset MuJoCo to HOME standing pose (matching infer_policy.py), plus BAM & delay."""
     mujoco.mj_resetData(model, data)
-    if model.nkey > 0:
-        mujoco.mj_resetDataKeyframe(model, data, 0)
-    if z is not None:
-        data.qpos[2] = z
-    if quat is not None:
-        data.qpos[3:7] = quat
+    data.qpos[0:3] = [0.0, 0.0, 0.125 if z is None else z]
+    data.qpos[3:7] = [1.0, 0.0, 0.0, 0.0] if quat is None else quat
+    for i, qpos_idx in enumerate(policy.joint_qpos_indices):
+        data.qpos[qpos_idx] = policy.default_pose[i]
+    mouth_j = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "mouth")
+    if mouth_j >= 0:
+        data.qpos[model.jnt_qposadr[mouth_j]] = policy.mouth_cmd
 
     # Apply joint overrides / noise on servo joints only (keep backlash at 0).
     if joint_overrides:
@@ -111,8 +112,10 @@ def _reset_sim(
                 data.qpos[model.jnt_qposadr[jid]] = val
     if joint_noise_std > 0.0 and rng is not None:
         for jid in range(model.njnt):
+            if model.jnt_type[jid] == mujoco.mjtJoint.mjJNT_FREE:
+                continue
             jname = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_JOINT, jid)
-            if not jname or jname == "root" or "backlash" in jname or "passive_" in jname:
+            if not jname or "backlash" in jname or "passive_" in jname:
                 continue
             adr = model.jnt_qposadr[jid]
             lo, hi = model.jnt_range[jid]
@@ -125,7 +128,7 @@ def _reset_sim(
     if bam_ctrl is not None:
         bam_ctrl.reset(data.qpos)
     if policy.bam_delay is not None:
-        policy.bam_delay.reset(policy.full_targets(policy.default_pose))
+        policy.bam_delay.reset(data.qpos[bam_ctrl.qpos_indexes])
 
     policy.last_action = np.zeros_like(policy.last_action)
     policy.vel_cmd[:] = [0.0, 0.0, 0.0]
@@ -209,8 +212,11 @@ def eval_walk(model, data, bam_ctrl, policy, duration_s: float = 5.0) -> bool:
                 fell = True
                 break
 
-        dx = float(data.qpos[0]) - x0
-        dy_cm = (float(data.qpos[1]) - y0) * 100.0
+        wx = float(data.qpos[0]) - x0
+        wy = float(data.qpos[1]) - y0
+        c0, s0 = math.cos(yaw0), math.sin(yaw0)
+        dx = c0 * wx + s0 * wy
+        dy_cm = (-s0 * wx + c0 * wy) * 100.0
         _, _, yaw1 = _quat_to_euler_zyx(data.qpos[3:7])
         dyaw = _angle_diff_deg(yaw1, yaw0)
 
