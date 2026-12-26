@@ -292,3 +292,50 @@ for _task_id, _make_cfg, _kw, _rl_cfg, _robot_cfg in _BACKLASH_TASKS:
         rl_cfg=_rl_cfg,
         runner_cls=MicroduckOnPolicyRunner,
     )
+
+# Feetech HD-1910 BAM M6 task variants (see tasks/hd1910.py).
+from .hd1910 import (
+    HD1910_BACKLASH_ROBOT_CFG,
+    MicroduckStandUpHd1910RlCfg,
+    MicroduckVelStandHd1910RlCfg,
+    MicroduckVelocityHd1910RlCfg,
+    _with_symmetry,
+    make_hd1910_standup_env_cfg,
+    make_hd1910_variant,
+    make_hd1910_velocity_env_cfg,
+    make_hd1910_velstand_env_cfg,
+)
+
+_HD1910_CORE_TASKS = (
+    ("Mjlab-Velocity-Flat-Backlash-MicroDuck-HD1910", make_hd1910_velocity_env_cfg, {}, MicroduckVelocityHd1910RlCfg),
+    ("Mjlab-Velocity-Rough-Backlash-MicroDuck-HD1910", make_hd1910_velocity_env_cfg, {"rough": True}, MicroduckVelocityHd1910RlCfg),
+    ("Mjlab-StandUp-Flat-Backlash-MicroDuck-HD1910", make_hd1910_standup_env_cfg, {}, MicroduckStandUpHd1910RlCfg),
+    ("Mjlab-StandUp-Rough-Backlash-MicroDuck-HD1910", make_hd1910_standup_env_cfg, {"rough": True}, MicroduckStandUpHd1910RlCfg),
+    ("Mjlab-VelStand-Flat-Backlash-MicroDuck-HD1910", make_hd1910_velstand_env_cfg, {}, MicroduckVelStandHd1910RlCfg),
+    ("Mjlab-VelStand-Rough-Backlash-MicroDuck-HD1910", make_hd1910_velstand_env_cfg, {"rough": True}, MicroduckVelStandHd1910RlCfg),
+)
+for _task_id, _make_cfg, _kw, _rl_cfg in _HD1910_CORE_TASKS:
+    register_mjlab_task(
+        task_id=_task_id,
+        env_cfg=_make_cfg(**_kw),
+        play_env_cfg=_make_cfg(play=True, **_kw),
+        rl_cfg=_rl_cfg,
+        runner_cls=MicroduckOnPolicyRunner,
+    )
+
+# Additional HD-1910 action tasks (P1–P3: SitStand, GroundPick, BallKick R/L, Roulade).
+_HD1910_ACTION_TASKS = (
+    ("Mjlab-SitStand-Flat-Backlash-MicroDuck-HD1910", make_microduck_sitstand_env_cfg, {}, MicroduckSitStandRlCfg, "sitstand_hd1910", True),
+    ("Mjlab-GroundPick-Flat-Backlash-MicroDuck-HD1910", make_microduck_ground_pick_env_cfg, {}, MicroduckGroundPickRlCfg, "ground_pick_hd1910", True),
+    ("Mjlab-BallKick-Flat-Backlash-MicroDuck-HD1910", make_microduck_ball_kick_env_cfg, {}, MicroduckBallKickRlCfg, "ball_kick_right_hd1910", False),
+    ("Mjlab-BallKickLeft-Flat-Backlash-MicroDuck-HD1910", make_microduck_ball_kick_env_cfg, {"kick_foot": "left"}, MicroduckBallKickLeftRlCfg, "ball_kick_left_hd1910", False),
+    ("Mjlab-Roulade-Flat-Backlash-MicroDuck-HD1910", make_microduck_roulade_env_cfg, {}, MicroduckRouladeRlCfg, "roulade_hd1910", True),
+)
+for _task_id, _make_cfg, _kw, _base_rl, _exp_name, _sym in _HD1910_ACTION_TASKS:
+    register_mjlab_task(
+        task_id=_task_id,
+        env_cfg=make_hd1910_variant(_make_cfg(**_kw), HD1910_BACKLASH_ROBOT_CFG, backlash=True),
+        play_env_cfg=make_hd1910_variant(_make_cfg(play=True, **_kw), HD1910_BACKLASH_ROBOT_CFG, backlash=True),
+        rl_cfg=_with_symmetry(_base_rl, experiment_name=_exp_name, run_name=_exp_name, enable_symmetry=_sym),
+        runner_cls=MicroduckOnPolicyRunner,
+    )
