@@ -39,6 +39,8 @@ DEFAULT_SCENE = (
 # Pass thresholds.
 STRAIGHT_MAX_YAW_DEG = 5.0
 STRAIGHT_MAX_Y_CM = 3.0
+STRAIGHT_MIN_DIST_FRAC = 0.50
+TURN_MIN_RATE_FRAC = 0.40
 GETUP_UP_TILT_DEG = 25.0
 GETUP_UP_Z = 0.09
 GETUP_HOLD_S = 0.30
@@ -222,8 +224,14 @@ def eval_walk(model, data, bam_ctrl, policy, duration_s: float = 5.0) -> bool:
 
         passed = not fell
         if check_straight:
+            expected_dx = vx * duration_s
+            moved_enough = (
+                dx * (1.0 if expected_dx >= 0 else -1.0)
+                >= abs(expected_dx) * STRAIGHT_MIN_DIST_FRAC
+            )
             passed = (
                 passed
+                and moved_enough
                 and abs(dyaw) < STRAIGHT_MAX_YAW_DEG
                 and abs(dy_cm) < STRAIGHT_MAX_Y_CM
             )
@@ -255,9 +263,12 @@ def eval_walk(model, data, bam_ctrl, policy, duration_s: float = 5.0) -> bool:
 
     wl, fl = rates["turn_left +0.5"]
     wr, fr = rates["turn_right -0.5"]
-    if fl or fr:
+    min_turn = 0.5 * TURN_MIN_RATE_FRAC
+    if fl or fr or wl < min_turn or wr > -min_turn:
         all_ok = False
-    elif abs(wl) > 0.05 and abs(wr) > 0.05:
+        if not fl and not fr and (wl < min_turn or wr > -min_turn):
+            print(f"  [FAIL] turn rate below {min_turn:.2f} rad/s threshold (deadzone)")
+    else:
         asym = abs(abs(wl) - abs(wr)) / max(abs(wl), abs(wr)) * 100.0
         print(f"  L/R turn asymmetry: {asym:.1f}%")
     return all_ok

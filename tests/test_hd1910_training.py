@@ -52,6 +52,9 @@ def test_hd1910_velocity_config_fixes_drift_and_preserves_upstream() -> None:
     assert hd_rl.algorithm.symmetry_cfg is not None
     assert hd_rl.algorithm.symmetry_cfg["use_mirror_loss"] is True
     assert "track_yaw_fine" in hd_env.rewards
+    assert hd_env.rewards["track_yaw_fine"].weight == pytest.approx(0.5)
+    assert hd_env.rewards["track_linear_velocity"].weight == pytest.approx(3.5)
+    assert hd_env.rewards["track_linear_velocity"].params["std"] == pytest.approx(0.25)
     head_bodies = hd_env.events["randomize_head_com"].params["asset_cfg"].body_names
     assert "yaw2roll_2" not in head_bodies
 
@@ -60,6 +63,7 @@ def test_hd1910_velocity_config_fixes_drift_and_preserves_upstream() -> None:
     assert not isinstance(xl_act, FeetechBamActuatorCfg)
     assert xl_rl.algorithm.symmetry_cfg is None
     assert "track_yaw_fine" not in xl_env.rewards
+    assert xl_env.rewards["track_linear_velocity"].weight == pytest.approx(2.0)
 
 
 def test_hd1910_ball_kick_is_asymmetric_while_standup_is_symmetric() -> None:

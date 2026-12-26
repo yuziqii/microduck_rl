@@ -55,8 +55,13 @@ STAND_CKPT_ENV = "HD1910_STAND_CKPT"
 
 # Fine yaw tracking added alongside stock track_angular_velocity to eliminate
 # straight-line drift without killing gradients at large angular errors.
+# Keep weight modest (0.5) and boost linear-velocity tracking (3.5, std=0.25)
+# so standing still never beats walking at low speeds (0.15-0.25 m/s) once
+# action_rate_l2 (-1.0) and full head_pose_range (±2.96 rad) curricula ramp up.
 HD1910_YAW_FINE_STD = 0.35
-HD1910_YAW_FINE_WEIGHT = 2.0
+HD1910_YAW_FINE_WEIGHT = 0.5
+HD1910_LIN_VEL_STD = 0.25
+HD1910_LIN_VEL_WEIGHT = 3.5
 
 # Moderate wide-spawn rates for VelStand recovery robustness without starving walk.
 HD1910_WIDE_JOINT_RANDOM_PROB = 0.35
@@ -131,10 +136,16 @@ def _with_symmetry(
 
 
 def _add_fine_yaw_tracking(cfg: ManagerBasedRlEnvCfg) -> None:
-    """Add narrow yaw-only reward next to stock track_angular_velocity."""
+    """Tune lin-vel tracking (no low-speed deadzone) + add modest fine yaw term."""
     tw = cfg.commands.get("twist")
     if tw is not None and hasattr(tw, "turn_in_place_min_frac"):
         tw.turn_in_place_min_frac = 0.2
+    lin = cfg.rewards.get("track_linear_velocity")
+    if lin is not None:
+        lin = deepcopy(lin)
+        lin.weight = HD1910_LIN_VEL_WEIGHT
+        lin.params["std"] = HD1910_LIN_VEL_STD
+        cfg.rewards["track_linear_velocity"] = lin
     ang = cfg.rewards.get("track_angular_velocity")
     cmd_name = ang.params["command_name"] if ang is not None else "twist"
     cfg.rewards["track_yaw_fine"] = RewardTermCfg(
